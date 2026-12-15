@@ -23,6 +23,7 @@
 - **Copying or importing tokens by default.** `oauthpy` never copies existing vendor credentials into `~/.oauthpy/` automatically.
 - **Editing normal vendor credential files.** `oauthpy` does not directly edit `~/.codex/auth.json` or Claude credential files. It may create provider-owned config files under `~/.oauthpy/` so the official tools can operate there.
 - **Forcing isolated Gemini OAuth.** Gemini CLI does not currently document a safe config/auth-root override comparable to `CODEX_HOME` or `CLAUDE_CONFIG_DIR`, so Gemini support reuses official external CLI state.
+- **Forcing isolated Antigravity auth.** The Antigravity CLI (`agy`) does not document a config/auth-root override comparable to `CODEX_HOME` or `CLAUDE_CONFIG_DIR`, so agy support always uses agy's own login; `auth_source="oauthpy"` reports `isolated_auth_unsupported`.
 - **HTTP proxy/server.** The library is the product. A future proxy could wrap it; v0.1 does not include one.
 - **Full conversational session management.** `oauthpy interactive` is a local in-memory debugging helper, not a persistent session product. Multi-turn resume is only supported to the extent the underlying provider trivially allows it (e.g. Claude's `resume` option via `provider_options`).
 - **Automatic retries by default.** Retries are available for transient provider/transport failures, but they are disabled unless `provider_options["max_retries"]` is set. This avoids hidden extra cost and repeated tool side effects.
@@ -52,15 +53,35 @@ Gemini support shells out to the official `gemini` CLI in headless JSON mode. Lo
 
 `oauthpy` does not implement Google OAuth, does not copy Gemini tokens, and does not parse Gemini OAuth credential files. Cached Google login status is only best-effort because Gemini CLI does not expose a separate documented `auth status` command; oauthpy may read non-secret `~/.gemini/settings.json` to identify a selected auth type.
 
+### Google (Antigravity)
+
+Antigravity support shells out to the official `agy` CLI in headless mode (`--output-format stream-json`, prompt passed as `--print=<prompt>`). Login uses agy's own `agy login` flow. `oauthpy` runs the unmodified `agy` CLI under your own login and never reads, copies, or forwards agy credentials or tokens; `auth_status()` only runs `agy login --status`.
+
+Item 6 of the [Google Antigravity Additional Terms](https://antigravity.google/terms) (read 2026-12-15) states:
+
+> running the unmodified Antigravity harness through its supported interfaces—such as wrapping it with a third-party user interface (e.g., via agent client protocol), calling it as a tool or subagent from another harness, using the Antigravity CLI in headless mode…—is permitted.
+
+It prohibits:
+
+- using entitlements or credentials (such as OAuth tokens) directly within third-party software outside the official Antigravity runtime;
+- modifying or bypassing the runtime, or repurposing the harness as a raw model proxy for an external agent loop or inference backend;
+- sharing, pooling, or reselling individual entitlements across multiple users.
+
+Violations may result in suspension of Antigravity access. Do not use `Client("agy")` as a raw model proxy or inference backend for another agent loop, gateway, or service, and do not share or pool Antigravity accounts. If you select a third-party model inside agy (e.g. Claude), that model's terms also apply.
+
+Every run counts against your Antigravity plan quota and creates a conversation in your agy history (manage it with `agy conversations list` / `agy conversations clean`).
+
+Headless agy never prompts for approval. Runs default to agy's Auto mode where available; in testing, agy edited files, wrote outside the workspace, and ran shell commands without approval. Actions that would need approval are soft-denied (the run still exits 0) and listed in the optional `denied_actions` field of agy's final `result` row (see `docs/providers.md`). Only point oauthpy at directories you trust, and restrict agy with its permission settings or the `mode` / `sandbox` provider options.
+
 ### Security posture
 
 - `shell=False` everywhere. All subprocess calls pass argv lists.
 - Best-effort secret redaction in logs, `repr`, and exception messages via `oauthpy._redact`.
 - `oauthpy` never prints OAuth tokens.
 - `oauthpy` never persists OAuth tokens itself beyond what upstream tools already manage under the selected provider config directory.
-- No hidden global state: no module-level singletons, no env mutation outside the caller's explicit `env` argument.
+- No hidden global state: no module-level singletons, no env mutation outside the caller's explicit `env` argument. Provider adapters only add documented variables to the *child* process environment (for example `CODEX_HOME` for isolated Codex, or `AGY_CLI_DISABLE_AUTO_UPDATE=true` for agy unless you set it yourself); `os.environ` is never modified.
 
-File-based credential storage is sensitive. Codex may store credentials in `auth.json`; Claude may store provider state under `CLAUDE_CONFIG_DIR`; Gemini may store state under `~/.gemini`; and upstream tools may use OS keychain behavior depending on platform/config. oauthpy does not turn those files into a portable credential bundle.
+File-based credential storage is sensitive. Codex may store credentials in `auth.json`; Claude may store provider state under `CLAUDE_CONFIG_DIR`; Gemini may store state under `~/.gemini`; agy stores credentials in the OS keyring, with a file-based fallback over SSH, in containers, or on WSL; and upstream tools may use OS keychain behavior depending on platform/config. oauthpy does not turn those files into a portable credential bundle, and it does not abstract agy's keyring/file storage away, so a desktop keychain login may not be visible in those environments.
 
 The redactor is heuristic — it catches common secret shapes (`sk-*`, `sk-ant-*`, `ghp_*`, `Bearer …`, JWTs, long hex blobs). It is not a replacement for careful logging, and it is not a security boundary. Do not print arbitrary user data and trust the redactor to catch everything.
 

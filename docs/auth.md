@@ -23,6 +23,8 @@
     ...                # owned by Claude Code / claude-agent-sdk
   gemini/
     ...                # reserved; isolated Gemini auth is not supported yet
+  agy/
+    ...                # reserved; isolated agy auth is not supported
 ```
 
 Do not commit, copy casually, paste, or share any file-based credential material under this tree. Treat provider credential files like passwords.
@@ -34,14 +36,16 @@ oauthpy auth login --provider codex          # isolated oauthpy source
 oauthpy auth login --provider claude         # isolated oauthpy source
 oauthpy auth login --provider claude --source external
 oauthpy auth login --provider gemini         # external Gemini CLI source
+oauthpy auth login --provider agy            # external Antigravity CLI source (runs agy login)
 
 oauthpy auth status --provider codex --source auto
 oauthpy auth status --provider claude --source oauthpy
 oauthpy auth status --provider gemini --source auto
+oauthpy auth status --provider agy --source auto
 oauthpy available --provider codex
 ```
 
-`AuthStatus.details` intentionally includes only non-secret operational data such as `source`, `requested_source`, provider config path, binary path, and login-status exit code. It must not include token values.
+`AuthStatus.details` intentionally includes only non-secret operational data such as `source`, `requested_source`, provider config path, binary path, and login-status exit code. It must not include token values or the signed-in account email.
 
 ## Codex
 
@@ -120,6 +124,37 @@ It does not document a `CODEX_HOME` or `CLAUDE_CONFIG_DIR` equivalent for isolat
 - `oauthpy auth login --provider gemini` defaults to external mode.
 
 `AuthStatus` can verify env-based Gemini auth without exposing values. For cached Google login, Gemini has no separate documented status command, so oauthpy only reports a best-effort `login-state` when non-secret `~/.gemini/settings.json` declares a selected auth type. It does not read or parse Gemini OAuth credential files such as token caches.
+
+## Antigravity (agy)
+
+`oauthpy` uses the official Antigravity CLI (`agy`) for login, status and runs:
+
+- Login: `agy login`
+- Status: `agy login --status`
+- Runs: `agy --output-format stream-json --disable-slash-commands ... --print=<prompt>`
+
+`agy login` is a browser OAuth flow with a paste-code fallback over SSH. The Antigravity CLI stores credentials in the OS keyring and falls back to file-based storage over SSH, in containers and on WSL, so a login made in a desktop keychain may not be visible there. oauthpy never reads, copies or forwards `agy` credentials.
+
+`auth_status()` runs `agy login --status` with a 10 s timeout:
+
+- Exit 0: authenticated. `mode` / `details["auth_method"]` is `oauth` / `google-oauth` for Google OAuth, `api-key` / `gemini-api-key` for Gemini API key mode, `cloud` / `adc` for Application Default Credentials, and `unknown` / `unknown` otherwise.
+- Exit 1: not authenticated, `reason="not_authenticated"`.
+- Any other exit code, or a status command that fails or times out: not authenticated, `reason="status_failed"`.
+
+`AuthStatus.details` never contains the signed-in account email or raw CLI output.
+
+`agy` documents no config/auth-root override like `CODEX_HOME` or `CLAUDE_CONFIG_DIR`. Therefore:
+
+- `auth_source="auto"` and `auth_source="external"` both use the normal Antigravity CLI login.
+- `auth_source="oauthpy"` reports `isolated_auth_unsupported`.
+- `oauthpy auth login --provider agy` defaults to external mode and runs `agy login`.
+
+Other auth modes are configured in `agy` itself, not through oauthpy:
+
+- Gemini API key: set `"modelProvider": "gemini"` in agy's `settings.json` and provide `GEMINI_API_KEY`.
+- Application Default Credentials: set `AGY_ADC_AUTH=true` and use gcloud application-default credentials.
+
+For `agy login --status` and runs (not for interactive `agy login`), oauthpy sets `AGY_CLI_DISABLE_AUTO_UPDATE=true` in the `agy` child process environment unless the caller's `env` argument or the process environment already defines it. This keeps the detached `agy` auto-updater from starting during programmatic runs, as Google recommends for orchestrated use. oauthpy never mutates `os.environ`.
 
 ## OpenClaw Precedent
 

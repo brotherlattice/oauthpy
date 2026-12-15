@@ -88,6 +88,32 @@ async def test_stream_lines_handles_windows_style_paths() -> None:
     assert lines == ["C:\\Users\\alice\\project"]
 
 
+async def test_stream_lines_handles_lines_longer_than_asyncio_default_limit() -> None:
+    # Agent CLIs put whole NDJSON payloads (e.g. file contents) on one line.
+    script = "import sys\nsys.stdout.write('x' * (1024 * 1024) + '\\n')\nprint('next')\n"
+    lines = []
+    async for line in stream_lines([sys.executable, "-c", script]):
+        lines.append(line)
+    assert len(lines) == 2
+    assert lines[0] == "x" * (1024 * 1024)
+    assert lines[1] == "next"
+
+
+async def test_stream_lines_keeps_stderr_tail_on_failure() -> None:
+    script = (
+        "import sys\n"
+        "sys.stderr.write('noise\\n' * 20000)\n"
+        "sys.stderr.write('final-error-marker\\n')\n"
+        "sys.exit(3)\n"
+    )
+    with pytest.raises(CommandExecutionError) as excinfo:
+        async for _line in stream_lines([sys.executable, "-c", script]):
+            pass
+    stderr = excinfo.value.stderr or ""
+    assert stderr.rstrip().endswith("final-error-marker")
+    assert len(stderr) <= 64 * 1024
+
+
 async def test_stream_lines_raises_on_nonzero_exit() -> None:
     script = "import sys; print('hi'); sys.exit(3)"
     lines = []

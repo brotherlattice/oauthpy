@@ -28,5 +28,6 @@ exclude: |
     \.ruff_cache/|
     docs/_build/|
     tests/fixtures/codex_jsonl/|
+    tests/fixtures/agy_jsonl/|
     nul
   )

@@ -23,10 +23,13 @@ from typing import TextIO, cast, get_args
 
 from .client import Client
 from .defaults import (
+    AGY_MODEL_EXAMPLES,
+    AGY_REASONING_EFFORTS,
     CLAUDE_MODEL_ALIASES,
     CLAUDE_REASONING_EFFORTS,
     CODEX_MODEL_EXAMPLES,
     CODEX_REASONING_EFFORTS,
+    DEFAULT_AGY_REASONING_EFFORT,
     DEFAULT_CLAUDE_MODEL,
     DEFAULT_CLAUDE_REASONING_EFFORT,
     DEFAULT_CODEX_REASONING_EFFORT,
@@ -417,9 +420,9 @@ def _login_source_for_interactive(state: _InteractiveState, rest: str) -> AuthSo
 
 
 def _default_login_source(provider: ProviderName) -> AuthSource:
-    # Gemini CLI does not document a safe config-root override, so its normal
-    # login path must reuse official external CLI state.
-    return "external" if provider == "gemini" else "oauthpy"
+    # Gemini CLI and the Antigravity CLI (agy) document no safe config/auth-root
+    # override, so their normal login path must reuse official external CLI state.
+    return "external" if provider in {"gemini", "agy"} else "oauthpy"
 
 
 def _model_status(state: _InteractiveState) -> str:
@@ -458,6 +461,8 @@ def _reasoning_status(state: _InteractiveState) -> str:
         return f"reasoning_effort=<default {DEFAULT_CLAUDE_REASONING_EFFORT}>"
     if state.provider == "gemini":
         return "reasoning_effort=<not supported by gemini CLI>"
+    if state.provider == "agy":
+        return f"reasoning_effort=<default {DEFAULT_AGY_REASONING_EFFORT} unless a model is set>"
     return f"reasoning_effort=<default {DEFAULT_CODEX_REASONING_EFFORT}>"
 
 
@@ -476,6 +481,16 @@ def _print_model_help(provider: ProviderName, *, file: TextIO) -> None:
             "Gemini model examples: "
             + ", ".join(GEMINI_MODEL_EXAMPLES)
             + f" (oauthpy default: {DEFAULT_GEMINI_MODEL})",
+            file=file,
+        )
+        print("Use /model NAME, /model clear, or start with --model NAME.", file=file)
+        return
+    if provider == "agy":
+        print(
+            "Antigravity model examples: "
+            + ", ".join(AGY_MODEL_EXAMPLES)
+            + " (plan-dependent; run `agy models` for your account; "
+            + "oauthpy otherwise keeps agy's saved default model)",
             file=file,
         )
         print("Use /model NAME, /model clear, or start with --model NAME.", file=file)
@@ -501,6 +516,15 @@ def _print_effort_help(provider: ProviderName, *, file: TextIO) -> None:
     if provider == "gemini":
         print(
             "Gemini CLI does not expose a documented reasoning-effort flag through oauthpy.",
+            file=file,
+        )
+        return
+    if provider == "agy":
+        print(
+            "Antigravity effort levels: "
+            + ", ".join(AGY_REASONING_EFFORTS)
+            + f" (oauthpy default: {DEFAULT_AGY_REASONING_EFFORT} unless a model is set; "
+            + "model ids such as gemini-4-neon-high already encode effort)",
             file=file,
         )
         return
@@ -627,6 +651,8 @@ def _reasoning_efforts_for_provider(provider: ProviderName) -> tuple[str, ...]:
         return CLAUDE_REASONING_EFFORTS
     if provider == "codex":
         return CODEX_REASONING_EFFORTS
+    if provider == "agy":
+        return AGY_REASONING_EFFORTS
     return ()
 
 
@@ -733,7 +759,17 @@ def _completion_matches(text_before_cursor: str) -> list[tuple[str, int]]:
 
 
 def _completion_tree() -> dict[str, tuple[str, ...] | None]:
-    model_values = (*CODEX_MODEL_EXAMPLES, *CLAUDE_MODEL_ALIASES, *GEMINI_MODEL_EXAMPLES, "clear")
+    model_values = tuple(
+        dict.fromkeys(
+            (
+                *CODEX_MODEL_EXAMPLES,
+                *CLAUDE_MODEL_ALIASES,
+                *GEMINI_MODEL_EXAMPLES,
+                *AGY_MODEL_EXAMPLES,
+                "clear",
+            )
+        )
+    )
     return {
         "/help": None,
         "/exit": None,

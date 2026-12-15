@@ -6,10 +6,15 @@ DEFAULT_CODEX_REASONING_EFFORT = "low"
 DEFAULT_CLAUDE_MODEL = "opus"
 DEFAULT_CLAUDE_REASONING_EFFORT = "low"
 DEFAULT_GEMINI_MODEL = "auto"
+# Only applied when neither a model nor an effort is given: agy model slugs encode effort.
+DEFAULT_AGY_REASONING_EFFORT = "low"
 
 CODEX_REASONING_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 CLAUDE_REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max")
-REASONING_EFFORTS = tuple(dict.fromkeys((*CODEX_REASONING_EFFORTS, *CLAUDE_REASONING_EFFORTS)))
+AGY_REASONING_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
+REASONING_EFFORTS = tuple(
+    dict.fromkeys((*CODEX_REASONING_EFFORTS, *CLAUDE_REASONING_EFFORTS, *AGY_REASONING_EFFORTS))
+)
 
 CODEX_MODEL_EXAMPLES = (
     "gpt-5.5",
@@ -41,13 +46,26 @@ GEMINI_MODEL_EXAMPLES = (
     "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
 )
+# Plan-dependent examples; `agy models` lists the ids available to a given account.
+AGY_MODEL_EXAMPLES = (
+    "gemini-4-neon-medium",
+    "gemini-4-neon-high",
+    "gemini-4-hydrogen-medium",
+    "gemini-4-carbon-medium",
+    "gemini-pro-orchestrator",
+    "claude-sonnet-5-5-medium",
+    "claude-opus-5-5-medium",
+)
 
 
 __all__ = [
+    "AGY_MODEL_EXAMPLES",
+    "AGY_REASONING_EFFORTS",
     "CLAUDE_MODEL_ALIASES",
     "CLAUDE_REASONING_EFFORTS",
     "CODEX_MODEL_EXAMPLES",
     "CODEX_REASONING_EFFORTS",
+    "DEFAULT_AGY_REASONING_EFFORT",
     "DEFAULT_CLAUDE_MODEL",
     "DEFAULT_CLAUDE_REASONING_EFFORT",
     "DEFAULT_CODEX_REASONING_EFFORT",

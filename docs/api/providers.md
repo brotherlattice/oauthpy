@@ -16,4 +16,8 @@
 .. automodule:: oauthpy.providers.gemini
    :members:
    :show-inheritance:
+
+.. automodule:: oauthpy.providers.agy
+   :members:
+   :show-inheritance:
 ```

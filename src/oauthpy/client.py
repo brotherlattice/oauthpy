@@ -20,6 +20,7 @@ from typing import Any, get_args, overload
 from .auth import AuthBackend, normalize_auth_source
 from .errors import UnsupportedProviderError
 from .models import AuthSource, AuthStatus, Event, ProviderName, RunResult
+from .providers.agy import AgyProvider
 from .providers.base import Provider
 from .providers.claude import ClaudeProvider
 from .providers.codex import CodexProvider
@@ -29,6 +30,7 @@ _PROVIDER_REGISTRY: dict[ProviderName, type[Provider]] = {
     "codex": CodexProvider,
     "claude": ClaudeProvider,
     "gemini": GeminiProvider,
+    "agy": AgyProvider,
 }
 _PROVIDERS: tuple[ProviderName, ...] = get_args(ProviderName)
 

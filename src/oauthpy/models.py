@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from ._redact import redact
 
-ProviderName = Literal["codex", "claude", "gemini"]
+ProviderName = Literal["codex", "claude", "gemini", "agy"]
 """The set of providers oauthpy v0.1 supports."""
 
 AuthSource = Literal["auto", "oauthpy", "external"]
@@ -24,6 +24,7 @@ TransportName = Literal[
     "claude-agent-sdk",
     "claude-cli-json",
     "gemini-cli-jsonl",
+    "agy-cli-jsonl",
 ]
 """How a provider is being driven under the hood."""
 

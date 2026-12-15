@@ -17,12 +17,13 @@ Offline (default):
 
 ```bash
 pytest
-# equivalent to: pytest -m "not live_codex and not live_claude and not live_gemini"
+# equivalent to: pytest -m "not live_codex and not live_claude and not live_gemini and not live_agy"
 ```
 
 Offline tests are intentionally hermetic. They must not depend on a real
-`codex` binary, a real Claude Code install, a real Gemini CLI install, network
-access, existing OAuth sessions, or writable provider home directories. Provider tests fake the
+`codex` binary, a real Claude Code install, a real Gemini CLI install, a real
+Antigravity (`agy`) install or agy login, network access, existing OAuth
+sessions, or writable provider home directories. Provider tests fake the
 official local integration boundary instead:
 
 - Codex tests fake `codex login status` and `codex exec --json` JSONL output.
@@ -30,6 +31,10 @@ official local integration boundary instead:
   message stream.
 - Gemini tests fake `gemini --prompt ... --output-format stream-json` JSONL
   output and auth/env detection.
+- Antigravity (`agy`) tests fake `agy login --status` and
+  `agy --output-format stream-json ... --print=<prompt>` JSONL output. Golden
+  fixtures in `tests/fixtures/agy_jsonl/` were captured from agy 1.5.31 and
+  sanitized.
 - Missing-provider tests assert the public behavior: `auth_status()` reports
   unauthenticated diagnostics, `available()` is false, and run/login paths raise
   `ProviderNotInstalledError` when the required local tool is absent.
@@ -43,6 +48,7 @@ Live tests require real provider setups and are opt-in:
 OAUTHPY_LIVE_CODEX=1 pytest -m live_codex
 OAUTHPY_LIVE_CLAUDE=1 pytest -m live_claude
 OAUTHPY_LIVE_GEMINI=1 pytest -m live_gemini
+OAUTHPY_LIVE_AGY=1 pytest -m live_agy
 ```
 
 ## Lint and format
@@ -92,8 +98,15 @@ src/oauthpy/
     codex.py        # codex exec --json JSONL adapter
     claude.py       # claude-agent-sdk adapter
     gemini.py       # gemini --prompt stream-json adapter
+    agy.py          # agy --print stream-json adapter (Antigravity)
 
 tests/              # offline unit tests + live/ opt-in smoke tests
+  test_agy_parser.py
+  test_agy_provider.py
+  fixtures/
+    agy_jsonl/      # sanitized stream-json fixtures captured from agy 1.5.31
+  live/
+    test_live_agy.py
 docs/               # Sphinx + MyST
 examples/           # runnable demos
 ```

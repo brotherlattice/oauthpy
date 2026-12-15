@@ -1,0 +1,5 @@
+{"event":"init","conversation_id":"00000000-0000-4000-8000-000000000001","init":{"cwd":"/work","tools":["edit_file","read_file","run_command","write_file"],"permission_mode":"request-review"}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-000000000001","step_index":0,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-000000000001","step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"oauthpy-agy-smoke"}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-000000000001","step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"\n","duration_seconds":3.575659,"usage":{"input_tokens":10350,"output_tokens":41,"thinking_tokens":34,"cache_read_tokens":0,"total_tokens":10391}}}
+{"event":"result","result":{"conversation_id":"00000000-0000-4000-8000-000000000001","status":"SUCCESS","response":"oauthpy-agy-smoke\n","duration_seconds":3.607964,"num_turns":1,"usage":{"input_tokens":10350,"output_tokens":41,"thinking_tokens":34,"cache_read_tokens":0,"total_tokens":10391}}}

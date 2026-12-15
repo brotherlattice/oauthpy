@@ -22,6 +22,14 @@ from dataclasses import dataclass
 from ._redact import redact_argv
 from .errors import CommandExecutionError, TimeoutExceededError
 
+# Agent CLIs emit NDJSON rows that can embed whole file contents or long
+# responses on a single line; asyncio's default 64 KiB line limit would make
+# ``readline()`` raise ``ValueError`` mid-stream.
+_STREAM_LINE_LIMIT = 32 * 1024 * 1024
+# Bounded stderr capture for diagnostics. The *last* bytes are kept because
+# CLIs print their final error lines last.
+_STDERR_TAIL_LIMIT = 64 * 1024
+
 
 @dataclass(frozen=True)
 class CompletedProcess:
@@ -194,9 +202,11 @@ async def stream_lines(
 
     The trailing newline is stripped. When the process exits with a non-zero
     code, a :class:`CommandExecutionError` is raised *after* the iterator is
-    exhausted so callers see the full stream first.
+    exhausted so callers see the full stream first. Its ``stderr`` holds the
+    last 64 KiB the process wrote to stderr.
 
-    ``timeout`` applies to the whole run (not per-line).
+    ``timeout`` applies to the whole run (not per-line). Single lines may be up
+    to 32 MiB long.
     """
 
     if not argv:
@@ -210,6 +220,7 @@ async def stream_lines(
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            limit=_STREAM_LINE_LIMIT,
             **_process_group_kwargs(),
         )
     except FileNotFoundError as exc:
@@ -226,23 +237,21 @@ async def stream_lines(
     assert proc.stdout is not None
     assert proc.stderr is not None
 
-    # Drain stderr concurrently with stdout so the pipe cannot deadlock.
-    # Bound at ~64 KiB — more than enough for a diagnostic tail, and prevents
-    # a chatty subprocess from ballooning memory over a long run.
-    stderr_limit = 64 * 1024
-
+    # Drain stderr concurrently with stdout so the pipe cannot deadlock. Keep
+    # only the most recent bytes so a chatty subprocess cannot balloon memory
+    # and the final error lines survive.
     async def _read_stderr() -> bytes:
-        chunks: bytearray = bytearray()
+        tail: bytearray = bytearray()
         assert proc.stderr is not None
         while True:
             chunk = await proc.stderr.read(8192)
             if not chunk:
                 break
-            remaining = stderr_limit - len(chunks)
-            if remaining <= 0:
-                continue
-            chunks.extend(chunk[:remaining])
-        return bytes(chunks)
+            tail.extend(chunk)
+            overflow = len(tail) - _STDERR_TAIL_LIMIT
+            if overflow > 0:
+                del tail[:overflow]
+        return bytes(tail)
 
     stderr_task = asyncio.create_task(_read_stderr())
 

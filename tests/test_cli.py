@@ -18,6 +18,7 @@ from oauthpy.cli import (
     _prompt_toolkit_input,
     main,
 )
+from oauthpy.providers import agy as agy_mod
 from oauthpy.providers import claude as claude_mod
 from oauthpy.providers import codex as codex_mod
 from oauthpy.providers import gemini as gemini_mod
@@ -25,14 +26,20 @@ from oauthpy.providers import gemini as gemini_mod
 
 @pytest.fixture(autouse=True)
 def no_real_provider_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
-    """CLI tests must explicitly fake provider discovery/auth state."""
+    """CLI tests must explicitly fake provider discovery/auth state and every spawn."""
 
     def fail_unmocked_which(binary: str) -> str | None:
         raise AssertionError(f"test attempted real provider discovery for {binary!r}")
 
+    def fail_unmocked_spawn(*args: object, **_kwargs: object) -> None:
+        raise AssertionError(f"test attempted a real subprocess: {args[:1]!r}")
+
     monkeypatch.setattr(codex_mod._subprocess, "which", fail_unmocked_which)
     monkeypatch.setattr(claude_mod._subprocess, "which", fail_unmocked_which)
     monkeypatch.setattr(gemini_mod._subprocess, "which", fail_unmocked_which)
+    monkeypatch.setattr(agy_mod._subprocess, "which", fail_unmocked_which)
+    for name in ("run", "run_interactive", "stream_lines"):
+        monkeypatch.setattr(agy_mod._subprocess, name, fail_unmocked_spawn)
 
 
 def test_help_runs(capsys: pytest.CaptureFixture[str]) -> None:
@@ -184,6 +191,114 @@ def test_gemini_login_defaults_to_external(
     assert rc == 0
     assert captured["argv"] == ["/usr/bin/gemini"]
     assert captured["kwargs"] == {"env": None, "timeout": None}
+
+
+def test_interactive_completion_includes_agy() -> None:
+    assert ("agy", -1) in _completion_matches("/provider a")
+    assert ("none", -1) in _completion_matches("/effort n")
+    assert ("gemini-4-neon-medium", -1) in _completion_matches("/model g")
+    assert ("claude-sonnet-5-5-medium", -1) in _completion_matches("/model c")
+
+
+def test_agy_auth_status_json_when_cli_missing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(agy_mod._subprocess, "which", lambda _b: None)
+    rc = main(["auth", "status", "--provider", "agy", "--json"])
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert '"provider": "agy"' in out
+    assert '"installed": false' in out
+    assert '"reason": "binary_missing"' in out
+
+
+@pytest.mark.parametrize("json_flag", [["--json"], []])
+def test_agy_auth_status_never_prints_account_email(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], json_flag: list[str]
+) -> None:
+    monkeypatch.setattr(agy_mod._subprocess, "which", lambda _b: "/usr/bin/agy")
+    line = "Signed in as alice@example.com (Google OAuth).\n"
+
+    async def fake_run(argv: list[str], **_: object) -> CompletedProcess:
+        assert argv == ["/usr/bin/agy", "login", "--status"]
+        return CompletedProcess(returncode=0, stdout=line, stderr=line)
+
+    monkeypatch.setattr(agy_mod._subprocess, "run", fake_run)
+    rc = main(["auth", "status", "--provider", "agy", *json_flag])
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert "oauth" in captured.out
+    assert "alice@example.com" not in captured.out + captured.err
+
+
+def test_agy_login_defaults_to_external(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(agy_mod._subprocess, "which", lambda _b: "/usr/bin/agy")
+    captured: dict[str, object] = {}
+
+    async def fake_run_interactive(argv: list[str], **kwargs: object) -> CompletedProcess:
+        captured["argv"] = argv
+        captured["kwargs"] = kwargs
+        return CompletedProcess(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(agy_mod._subprocess, "run_interactive", fake_run_interactive)
+    rc = main(["auth", "login", "--provider", "agy"])
+    assert rc == 0
+    assert captured["argv"] == ["/usr/bin/agy", "login"]
+    assert captured["kwargs"] == {"env": None, "timeout": None}
+
+
+@pytest.mark.parametrize("effort", ["max", "none"])
+def test_agy_run_maps_reasoning_effort(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], effort: str
+) -> None:
+    monkeypatch.setattr(agy_mod._subprocess, "which", lambda _b: "/usr/bin/agy")
+    captured: dict[str, object] = {}
+
+    async def fake_stream_lines(argv: list[str], **_: object) -> AsyncIterator[str]:
+        captured["argv"] = argv
+        yield '{"event": "result", "result": {"status": "SUCCESS", "response": "agy out\\n"}}'
+
+    monkeypatch.setattr(agy_mod._subprocess, "stream_lines", fake_stream_lines)
+    rc = main(["run", "--provider", "agy", "--reasoning-effort", effort, "hello"])
+    assert rc == 0
+    argv = captured["argv"]
+    assert isinstance(argv, list)
+    assert argv[argv.index("--effort") + 1] == effort
+    assert argv[-1] == "--print=hello"
+    assert capsys.readouterr().out.strip() == "agy out"
+
+
+def test_codex_rejects_agy_only_effort(capsys: pytest.CaptureFixture[str]) -> None:
+    rc = main(["run", "--provider", "codex", "--reasoning-effort", "none", "x"])
+    assert rc == 2
+    assert "not valid for codex" in capsys.readouterr().err
+
+
+def test_agy_interactive_help_and_status(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(agy_mod._subprocess, "which", lambda _b: "/usr/bin/agy")
+
+    async def fake_run(argv: list[str], **_: object) -> CompletedProcess:
+        return CompletedProcess(
+            returncode=0, stdout="Signed in as alice@example.com (Google OAuth).", stderr=""
+        )
+
+    monkeypatch.setattr(agy_mod._subprocess, "run", fake_run)
+    inputs = iter(
+        ["/models", "/efforts", "/effort", "/effort minimal", "/effort none", "/status", "/exit"]
+    )
+    monkeypatch.setattr(builtins, "input", lambda _prompt: next(inputs))
+    rc = main(["interactive", "--provider", "agy"])
+    assert rc == 0
+    err = capsys.readouterr().err
+    assert "Antigravity model examples:" in err
+    assert "Antigravity effort levels: none, low, medium, high, xhigh, max" in err
+    assert "reasoning_effort=<default low unless a model is set>" in err
+    assert "usage: /effort none|low|medium|high|xhigh|max | /effort clear" in err
+    assert "reasoning_effort=none" in err
+    assert "provider=agy installed=True authenticated=True mode=oauth" in err
+    assert "alice@example.com" not in err
 
 
 def test_run_emits_text(

@@ -13,10 +13,16 @@ def codex_fixtures_dir() -> Path:
 
 
 @pytest.fixture()
+def agy_fixtures_dir() -> Path:
+    return FIXTURES / "agy_jsonl"
+
+
+@pytest.fixture()
 def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """Remove auth-related env vars so tests get a predictable baseline."""
 
     for key in (
+        "AGY_CLI_DISABLE_AUTO_UPDATE",
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_AUTH_TOKEN",
         "CLAUDE_CODE_USE_BEDROCK",
@@ -31,6 +37,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
         "GOOGLE_GENAI_USE_GCA",
         "GOOGLE_CLOUD_PROJECT",
         "GOOGLE_CLOUD_LOCATION",
+        "OAUTHPY_AGY_BINARY",
         "OAUTHPY_CODEX_BINARY",
         "OAUTHPY_CLAUDE_BINARY",
         "OAUTHPY_GEMINI_BINARY",

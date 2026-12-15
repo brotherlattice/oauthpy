@@ -38,6 +38,10 @@ oauthpy = "oauthpy.cli:main"
 # additional Python dependency. Keep the extra so users can opt into the surface
 # explicitly with `pip install oauthpy[gemini]`.
 gemini = []
+# Antigravity support shells out to the installed `agy` CLI and has no additional
+# Python dependency. The extra lets users opt into the surface explicitly with
+# `pip install oauthpy[agy]`.
+agy = []
 test = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
@@ -88,6 +92,7 @@ markers = [
     "live_codex: requires a local `codex` CLI that is logged in (skipped by default)",
     "live_claude: requires a local Claude auth (claude-agent-sdk / claude CLI) (skipped by default)",
     "live_gemini: requires a local `gemini` CLI that is authenticated (skipped by default)",
+    "live_agy: requires a local Antigravity `agy` CLI that is signed in (skipped by default)",
 ]
 
 [tool.coverage.run]
